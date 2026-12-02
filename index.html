@@ -27,6 +27,7 @@ button.on{background:var(--s)}
 .bar button span{font-size:26px}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:900;max-height:85%;overflow:auto;background:#fff;border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom,0px) + 18px);box-shadow:0 -6px 30px #0007;display:none}
 .sheet h2{margin:0 0 8px}
+.sv{position:sticky;bottom:0;box-shadow:0 -8px 12px #fff}
 .x{position:absolute;right:12px;top:12px;padding:6px 12px}
 input{font:inherit;width:100%;padding:12px;border:2px solid #cfd8d3;border-radius:12px;margin:6px 0 10px}
 .em{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:12px}
@@ -38,6 +39,7 @@ input{font:inherit;width:100%;padding:12px;border:2px solid #cfd8d3;border-radiu
 .mk{background:#fff;border:3px solid var(--v);border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 2px 8px #0006;position:relative}
 .mk i{position:absolute;top:47px;left:50%;transform:translateX(-50%);font:600 12px system-ui;background:var(--i);color:#fff;border-radius:8px;padding:1px 7px;white-space:nowrap}
 .mk.moi{border-color:var(--s)}.mk.old{opacity:.55}
+#st{position:fixed;top:calc(env(safe-area-inset-top,0px) + 70px);left:12px;right:12px;z-index:950;background:#fff;border-left:6px solid var(--s);border-radius:12px;padding:10px 12px;box-shadow:0 4px 14px #0004;display:none}
 #toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:1000;background:var(--i);color:#fff;padding:10px 16px;border-radius:20px;display:none;max-width:90%;text-align:center}
 </style>
 </head>
@@ -45,6 +47,7 @@ input{font:inherit;width:100%;padding:12px;border:2px solid #cfd8d3;border-radiu
 <div id="map"></div>
 <header class="top"><b>📍 OuEsTu</b><button id="me" data-a="prof">🙂</button></header>
 <div id="notif"></div>
+<div id="st"></div>
 <nav class="bar" id="bar">
 <button id="bs" data-a="share"><span>📍</span><em style="font-style:normal">Partager</em></button>
 <button data-a="link"><span>🔗</span>Mon lien</button>
@@ -58,7 +61,7 @@ input{font:inherit;width:100%;padding:12px;border:2px solid #cfd8d3;border-radiu
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {getFirestore,doc,getDoc,setDoc,updateDoc,addDoc,deleteDoc,collection,query,where,onSnapshot,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {getFirestore,getDocFromServer,doc,getDoc,setDoc,updateDoc,addDoc,deleteDoc,collection,query,where,onSnapshot,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const cfg={apiKey:"AIzaSyAR5apL1xngx7uzbW95EMeajVQlSm2zU50",authDomain:"ouestu-8e736.firebaseapp.com",projectId:"ouestu-8e736",storageBucket:"ouestu-8e736.firebasestorage.app",messagingSenderId:"793783247285",appId:"1:793783247285:web:6a9d6aa162ea3c6f38f9fc"};
 
@@ -90,17 +93,31 @@ if(H.pos){
   }else toast("Lien de position invalide.");
 }else start();
 
+const status=m=>{const e=$('#st');e.textContent=m||'';e.style.display=m?'block':'none'};
+async function pickDb(app){
+  let last;
+  for(const id of [null,'default']){
+    const d=id?getFirestore(app,id):getFirestore(app);
+    try{await getDocFromServer(doc(d,'users','_test'));return d}
+    catch(e){if(e.code==='permission-denied')return d;last=e}
+  }
+  throw last;
+}
 function start(){
-  const app=initializeApp(cfg);auth=getAuth(app);db=getFirestore(app);
-  onAuthStateChanged(auth,u=>{
-    if(!u){signInAnonymously(auth).catch(()=>toast("Connexion impossible. Vérifie ton internet."));return}
-    me=u.uid;uref=doc(db,'users',me);
+  status("Connexion en cours…");
+  const app=initializeApp(cfg);auth=getAuth(app);
+  onAuthStateChanged(auth,async u=>{
+    if(!u){signInAnonymously(auth).catch(e=>status("Connexion impossible : "+(e.code||e.message)));return}
+    me=u.uid;
+    try{db=await pickDb(app)}catch(e){status("Base de données introuvable : "+(e.code||e.message));return}
+    uref=doc(db,'users',me);
     onSnapshot(uref,s=>{
+      status('');
       if(!s.exists()){profileForm(true);return}
       P=s.data();
       if(!ready){ready=true;boot()}
       ui();
-    },e=>{console.error(e);toast("Erreur de base de données. Vérifie les règles Firestore.")});
+    },e=>{console.error(e);status("Erreur de base de données : "+(e.code||e.message))});
   });
 }
 
@@ -141,7 +158,7 @@ function profileForm(first){
   sheet(`<h2>${first?'Bienvenue sur OuEsTu 👋':'Mon profil'}</h2><p>Choisis ton prénom et ton emoji. Tes proches te verront ainsi sur la carte.</p>
   <input id="nm" maxlength="20" placeholder="Ton prénom" value="${esc(P?.name||'')}">
   <div class="em">${EM.map(e=>`<button data-a="em" data-v="${e}" class="${e===selEm?'on':''}">${e}</button>`).join('')}</div>
-  <button class="p" style="width:100%" data-a="save" data-v="${first?1:0}">Enregistrer</button>`,first);
+  <button class="p sv" style="width:100%" data-a="save" data-v="${first?1:0}">Enregistrer</button>`,first);
 }
 function friendsSheet(){
   cur='fr';
@@ -171,8 +188,13 @@ act.add=addSheet;
 act.em=(v)=>{selEm=v;document.querySelectorAll('.em button').forEach(b=>b.className=b.dataset.v===v?'on':'')};
 act.save=async(first)=>{
   const name=$('#nm').value.trim();if(!name)return toast("Écris ton prénom.");
-  if(first==='1')await create(name,selEm);
-  else{await updateDoc(uref,{name,emoji:selEm});updateDoc(doc(db,'codes',P.code),{name,emoji:selEm}).catch(()=>{});closeSheet()}
+  $('#nm').blur();
+  status("Enregistrement…");
+  try{
+    if(first==='1')await create(name,selEm);
+    else{await updateDoc(uref,{name,emoji:selEm});updateDoc(doc(db,'codes',P.code),{name,emoji:selEm}).catch(()=>{});closeSheet()}
+    status('');
+  }catch(e){console.error(e);status("Enregistrement impossible : "+(e.code||e.message))}
 };
 const gen=()=>Array.from({length:6},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
 async function create(name,emoji){
