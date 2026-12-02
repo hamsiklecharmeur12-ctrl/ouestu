@@ -45,7 +45,7 @@ input{font:inherit;width:100%;padding:12px;border:2px solid #cfd8d3;border-radiu
 </head>
 <body>
 <div id="map"></div>
-<header class="top"><b>📍 OuEsTu</b><button id="me" data-a="prof">🙂</button></header>
+<header class="top"><b>📍 OuEsTu <small style="font-size:11px;opacity:.7">v4</small></b><button id="me" data-a="prof">🙂</button></header>
 <div id="notif"></div>
 <div id="st"></div>
 <nav class="bar" id="bar">
@@ -58,7 +58,12 @@ input{font:inherit;width:100%;padding:12px;border:2px solid #cfd8d3;border-radiu
 <div id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script type="module">
+<script>
+function showErr(m){var e=document.getElementById('st');if(e){e.style.display='block';e.textContent=m}}
+window.addEventListener('error',function(ev){showErr('Erreur : '+(ev.message||'chargement'))});
+window.addEventListener('unhandledrejection',function(ev){var r=ev.reason;showErr('Erreur : '+((r&&(r.code||r.message))||r))});
+</script>
+<script type="module" onerror="showErr('Chargement impossible : réseau ou Firebase bloqué.')">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getFirestore,getDocFromServer,doc,getDoc,setDoc,updateDoc,addDoc,deleteDoc,collection,query,where,onSnapshot,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
