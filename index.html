@@ -93,7 +93,7 @@ if(H.pos){
   }else toast("Lien de position invalide.");
 }else start();
 
-const status=m=>{const e=$('#st');e.textContent=m||'';e.style.display=m?'block':'none'};
+function status(m){const e=$('#st');e.textContent=m||'';e.style.display=m?'block':'none'}
 async function pickDb(app){
   let last;
   for(const id of [null,'default']){
