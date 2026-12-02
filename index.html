@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b7a5a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>OuEsTu</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--v:#0b7a5a;--s:#ffb62e;--i:#14213d;--g:#eef2ef}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--i)}
+#map{position:fixed;inset:0}
+.leaflet-bottom{bottom:84px}.leaflet-control-attribution{font-size:9px}
+.top{position:fixed;top:0;left:0;right:0;z-index:500;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px;background:var(--v);color:#fff}
+.top b{flex:1;font-size:21px}
+#me{width:44px;height:44px;border-radius:50%;padding:0;font-size:24px;background:var(--s)}
+#notif{position:fixed;top:calc(env(safe-area-inset-top,0px) + 62px);left:0;right:0;z-index:600}
+.nt{background:#fff;border-left:6px solid var(--s);border-radius:12px;margin:8px;padding:10px;box-shadow:0 4px 14px #0004;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.nt span{flex:1;min-width:150px}
+.bar{position:fixed;bottom:0;left:0;right:0;z-index:500;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 10px calc(env(safe-area-inset-bottom,0px) + 10px);background:#fff;box-shadow:0 -4px 16px #0003}
+button{font:inherit;border:0;border-radius:14px;padding:12px 10px;background:var(--g);color:var(--i);font-weight:600}
+button.p{background:var(--v);color:#fff}
+button.on{background:var(--s)}
+.bar button{display:flex;flex-direction:column;align-items:center;font-size:12px;gap:2px;padding:8px 2px}
+.bar button span{font-size:26px}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:900;max-height:85%;overflow:auto;background:#fff;border-radius:22px 22px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom,0px) + 18px);box-shadow:0 -6px 30px #0007;display:none}
+.sheet h2{margin:0 0 8px}
+.x{position:absolute;right:12px;top:12px;padding:6px 12px}
+input{font:inherit;width:100%;padding:12px;border:2px solid #cfd8d3;border-radius:12px;margin:6px 0 10px}
+.em{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:12px}
+.em button{font-size:26px;padding:6px}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--g);flex-wrap:wrap}
+.row .e{font-size:32px}.row .t{flex:1;min-width:120px}.row small{display:block;color:#5b6b66}
+.row button{padding:8px 10px;font-size:14px}
+.code{font-size:34px;letter-spacing:6px;font-weight:800;text-align:center;background:var(--g);border-radius:14px;padding:10px;margin:8px 0}
+.mk{background:#fff;border:3px solid var(--v);border-radius:50%;width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 2px 8px #0006;position:relative}
+.mk i{position:absolute;top:47px;left:50%;transform:translateX(-50%);font:600 12px system-ui;background:var(--i);color:#fff;border-radius:8px;padding:1px 7px;white-space:nowrap}
+.mk.moi{border-color:var(--s)}.mk.old{opacity:.55}
+#toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:1000;background:var(--i);color:#fff;padding:10px 16px;border-radius:20px;display:none;max-width:90%;text-align:center}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<header class="top"><b>📍 OuEsTu</b><button id="me" data-a="prof">🙂</button></header>
+<div id="notif"></div>
+<nav class="bar" id="bar">
+<button id="bs" data-a="share"><span>📍</span><em style="font-style:normal">Partager</em></button>
+<button data-a="link"><span>🔗</span>Mon lien</button>
+<button data-a="fr"><span>👥</span>Proches</button>
+<button data-a="add"><span>➕</span>Ajouter</button>
+</nav>
+<div class="sheet" id="sheet"></div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,addDoc,deleteDoc,collection,query,where,onSnapshot,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const cfg={apiKey:"AIzaSyAR5apL1xngx7uzbW95EMeajVQlSm2zU50",authDomain:"ouestu-8e736.firebaseapp.com",projectId:"ouestu-8e736",storageBucket:"ouestu-8e736.firebasestorage.app",messagingSenderId:"793783247285",appId:"1:793783247285:web:6a9d6aa162ea3c6f38f9fc"};
+
+const $=s=>document.querySelector(s);
+const H=Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ago=t=>{if(!t)return'';const m=Math.round((Date.now()-t)/60000);return m<1?"à l'instant":m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:`il y a ${Math.round(m/1440)} j`};
+const mk=(e,n,c='')=>L.divIcon({className:'',iconSize:[44,44],iconAnchor:[22,22],html:`<div class="mk ${c}">${esc(e)}<i>${esc(n)}</i></div>`});
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',3500)};
+const EM=['😀','😎','🥳','🤩','😇','🤠','👩🏾','🧔🏿','👧🏾','👦🏾','👵🏾','👴🏾','🦁','🐯','🐼','🦊','🐸','🐵','⚽','🎧','🚗','🏠','👑','🔥'];
+
+const map=L.map('map',{zoomControl:false}).setView([5.36,-4.01],12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+
+let db,auth,me,uref,P,F=[],R=[],here,last,watch,timer,lock,ready=false,cur='',selEm=EM[0];
+const act={};
+
+/* ---------- Mode lien de position (sans compte) ---------- */
+if(H.pos){
+  const [la,ln]=H.pos.split(',').map(Number);
+  $('#bar').style.display='none';$('#me').style.display='none';
+  if(isFinite(la)&&isFinite(ln)){
+    L.marker([la,ln],{icon:mk(H.e||'📍',H.n||'')}).addTo(map);map.setView([la,ln],16);
+    sheet(`<h2>${esc(H.e||'📍')} ${esc(H.n||'Quelqu\'un')} est ici</h2><p>Position envoyée ${ago(+H.t)}.</p>
+    <a href="https://www.google.com/maps/dir/?api=1&destination=${la},${ln}"><button class="p" style="width:100%">🧭 Y aller (itinéraire)</button></a><br><br>
+    <button style="width:100%" data-a="home">Ouvrir OuEsTu</button>`,true);
+    act.home=()=>{location.href=location.pathname};
+  }else toast("Lien de position invalide.");
+}else start();
+
+function start(){
+  const app=initializeApp(cfg);auth=getAuth(app);db=getFirestore(app);
+  onAuthStateChanged(auth,u=>{
+    if(!u){signInAnonymously(auth).catch(()=>toast("Connexion impossible. Vérifie ton internet."));return}
+    me=u.uid;uref=doc(db,'users',me);
+    onSnapshot(uref,s=>{
+      if(!s.exists()){profileForm(true);return}
+      P=s.data();
+      if(!ready){ready=true;boot()}
+      ui();
+    },e=>{console.error(e);toast("Erreur de base de données. Vérifie les règles Firestore.")});
+  });
+}
+
+function boot(){
+  closeSheet();
+  onSnapshot(query(collection(db,'users'),where('friends','array-contains',me)),s=>{F=s.docs.map(d=>({id:d.id,...d.data()}));ui()},e=>console.error(e));
+  onSnapshot(query(collection(db,'requests'),where('to','==',me)),s=>{R=s.docs.map(d=>({id:d.id,...d.data()}));ui()},e=>console.error(e));
+  navigator.geolocation?.getCurrentPosition(p=>{here=[p.coords.latitude,p.coords.longitude];map.setView(here,15);draw()},()=>{},{enableHighAccuracy:true,timeout:15000});
+  if(P.sharing)startShare();
+  if(H.join){addCode(H.join);history.replaceState(null,'',location.pathname)}
+  setInterval(draw,30000);
+}
+
+/* ---------- Interface ---------- */
+function ui(){
+  if(!P)return;
+  $('#me').textContent=P.emoji;
+  $('#bs').className=P.sharing?'on':'';
+  $('#bs em').textContent=P.sharing?'En direct':'Partager';
+  $('#notif').innerHTML=R.map(r=>r.type==='where'
+    ?`<div class="nt"><span>${esc(r.fromEmoji)} <b>${esc(r.fromName)}</b> te demande où tu es.</span><button class="p" data-a="yes" data-v="${r.id}">Partager</button><button data-a="no" data-v="${r.id}">Ignorer</button></div>`
+    :`<div class="nt"><span>${esc(r.fromEmoji)} <b>${esc(r.fromName)}</b> veut t'ajouter.</span><button class="p" data-a="ok" data-v="${r.id}">Accepter</button><button data-a="no" data-v="${r.id}">Refuser</button></div>`).join('');
+  if(cur==='fr')friendsSheet();
+  draw();
+}
+function draw(){
+  if(!P)return;
+  layer.clearLayers();
+  if(here)L.marker(here,{icon:mk(P.emoji,'Moi','moi'),zIndexOffset:500}).addTo(layer);
+  F.filter(f=>(P.friends||[]).includes(f.id)&&f.lat!=null).forEach(f=>
+    L.marker([f.lat,f.lng],{icon:mk(f.emoji,f.name,Date.now()-f.updatedAt>600000?'old':'')}).bindPopup(`${esc(f.name)} · ${ago(f.updatedAt)}`).addTo(layer));
+}
+function sheet(h,lockIt){const s=$('#sheet');s.innerHTML=(lockIt?'':'<button class="x" data-a="close">✕</button>')+h;s.style.display='block'}
+function closeSheet(){$('#sheet').style.display='none';cur=''}
+
+function profileForm(first){
+  cur='prof';selEm=P?.emoji||EM[0];
+  sheet(`<h2>${first?'Bienvenue sur OuEsTu 👋':'Mon profil'}</h2><p>Choisis ton prénom et ton emoji. Tes proches te verront ainsi sur la carte.</p>
+  <input id="nm" maxlength="20" placeholder="Ton prénom" value="${esc(P?.name||'')}">
+  <div class="em">${EM.map(e=>`<button data-a="em" data-v="${e}" class="${e===selEm?'on':''}">${e}</button>`).join('')}</div>
+  <button class="p" style="width:100%" data-a="save" data-v="${first?1:0}">Enregistrer</button>`,first);
+}
+function friendsSheet(){
+  cur='fr';
+  const ids=P.friends||[];
+  sheet(`<h2>Mes proches</h2>`+(ids.length?ids.map(id=>{
+    const f=F.find(x=>x.id===id),i=P.fr?.[id]||{};
+    const st=f?(f.lat!=null?`📍 ${ago(f.updatedAt)}`:'ne partage pas sa position'):'invitation en attente';
+    return `<div class="row"><div class="e">${esc(f?.emoji||i.e||'🙂')}</div><div class="t"><b>${esc(f?.name||i.n||'Proche')}</b><small>${st}</small></div>
+    ${f?.lat!=null?`<button class="p" data-a="go" data-v="${id}">Voir</button>`:''}
+    ${f?`<button data-a="ask" data-v="${id}">❓ Où es-tu ?</button>`:''}
+    <button data-a="del" data-v="${id}">✕</button></div>`}).join(''):'<p>Aucun proche pour l\'instant. Appuie sur ➕ Ajouter pour inviter quelqu\'un.</p>'));
+}
+function addSheet(){
+  cur='add';
+  sheet(`<h2>Ajouter un proche</h2><p>Ton code à donner à ton proche :</p><div class="code">${esc(P.code)}</div>
+  <button class="p" style="width:100%" data-a="inv">Envoyer mon lien d'invitation</button>
+  <p>Ou entre le code de ton proche :</p><input id="cd" maxlength="8" placeholder="CODE" style="text-transform:uppercase">
+  <button style="width:100%" data-a="addc">Ajouter</button>`);
+}
+
+/* ---------- Actions ---------- */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&act[b.dataset.a])act[b.dataset.a](b.dataset.v,b)});
+act.close=closeSheet;
+act.prof=()=>P&&profileForm(false);
+act.fr=friendsSheet;
+act.add=addSheet;
+act.em=(v)=>{selEm=v;document.querySelectorAll('.em button').forEach(b=>b.className=b.dataset.v===v?'on':'')};
+act.save=async(first)=>{
+  const name=$('#nm').value.trim();if(!name)return toast("Écris ton prénom.");
+  if(first==='1')await create(name,selEm);
+  else{await updateDoc(uref,{name,emoji:selEm});updateDoc(doc(db,'codes',P.code),{name,emoji:selEm}).catch(()=>{});closeSheet()}
+};
+const gen=()=>Array.from({length:6},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
+async function create(name,emoji){
+  for(let i=0;i<5;i++){
+    const c=gen();
+    if(!(await getDoc(doc(db,'codes',c))).exists()){
+      await setDoc(doc(db,'codes',c),{uid:me,name,emoji});
+      await setDoc(uref,{name,emoji,code:c,premium:false,sharing:false,lat:null,lng:null,friends:[],fr:{},createdAt:Date.now()});
+      return;
+    }
+  }
+  toast("Réessaie dans un instant.");
+}
+async function addCode(c){
+  c=(c||'').trim().toUpperCase();if(c.length<4)return toast("Entre le code de ton proche.");
+  try{
+    const s=await getDoc(doc(db,'codes',c));if(!s.exists())return toast("Code introuvable. Vérifie les lettres.");
+    const o=s.data();if(o.uid===me)return toast("C'est ton propre code 😄");
+    await updateDoc(uref,{friends:arrayUnion(o.uid),['fr.'+o.uid]:{n:o.name,e:o.emoji}});
+    await addDoc(collection(db,'requests'),{from:me,to:o.uid,type:'friend',fromName:P.name,fromEmoji:P.emoji,createdAt:Date.now()});
+    toast(`Invitation envoyée à ${o.name} ✅`);closeSheet();
+  }catch(e){console.error(e);toast("Impossible d'ajouter. Réessaie.")}
+}
+act.addc=()=>addCode($('#cd').value);
+const send=(t,u)=>navigator.share?navigator.share({text:t,url:u}).catch(()=>{}):window.open('https://wa.me/?text='+encodeURIComponent(t+' '+u));
+act.inv=()=>send(`${P.emoji} ${P.name} t'invite sur OuEsTu pour partager vos positions.`,`${location.origin}${location.pathname}#join=${P.code}`);
+act.link=()=>{
+  if(!navigator.geolocation)return toast("Ton téléphone ne gère pas la localisation.");
+  navigator.geolocation.getCurrentPosition(p=>{
+    const u=`${location.origin}${location.pathname}#pos=${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}&n=${encodeURIComponent(P.name)}&e=${encodeURIComponent(P.emoji)}&t=${Date.now()}`;
+    send(`${P.emoji} ${P.name} : voici où je suis`,u);
+  },()=>toast("Active le GPS et autorise la localisation."),{enableHighAccuracy:true,timeout:15000});
+};
+act.go=id=>{const f=F.find(x=>x.id===id);if(f?.lat!=null){map.setView([f.lat,f.lng],16);closeSheet()}};
+act.ask=async id=>{
+  try{await addDoc(collection(db,'requests'),{from:me,to:id,type:'where',fromName:P.name,fromEmoji:P.emoji,createdAt:Date.now()});toast("Demande envoyée ✅")}
+  catch(e){toast("Ce proche doit d'abord accepter ton invitation.")}
+};
+act.del=id=>updateDoc(uref,{friends:arrayRemove(id)});
+act.ok=async id=>{const r=R.find(x=>x.id===id);if(!r)return;
+  await updateDoc(uref,{friends:arrayUnion(r.from),['fr.'+r.from]:{n:r.fromName,e:r.fromEmoji}});await deleteDoc(doc(db,'requests',id));toast(`${r.fromName} ajouté ✅`)};
+act.yes=async id=>{await startShare();await deleteDoc(doc(db,'requests',id))};
+act.no=id=>deleteDoc(doc(db,'requests',id));
+act.share=()=>P.sharing?stopShare():startShare();
+
+/* ---------- Partage de position en direct ---------- */
+async function startShare(){
+  if(!navigator.geolocation)return toast("Ton téléphone ne gère pas la localisation.");
+  if(watch!=null)return;
+  watch=navigator.geolocation.watchPosition(p=>{
+    last=p.coords;here=[last.latitude,last.longitude];
+    if(!timer)timer=setInterval(push,15000);
+    if(Date.now()-(push.t||0)>14000)push();
+    draw();
+  },e=>{toast(e.code===1?"Autorise la localisation dans les réglages de ton navigateur.":"Position introuvable. Active le GPS.");stopShare()},
+  {enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+  try{lock=await navigator.wakeLock?.request('screen')}catch{}
+  await updateDoc(uref,{sharing:true});
+}
+function push(){
+  if(!last)return;push.t=Date.now();
+  updateDoc(uref,{lat:last.latitude,lng:last.longitude,updatedAt:Date.now(),sharing:true}).catch(()=>{});
+}
+async function stopShare(){
+  if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;
+  clearInterval(timer);timer=null;
+  try{await lock?.release()}catch{}lock=null;
+  await updateDoc(uref,{sharing:false,lat:null,lng:null}).catch(()=>{});
+}
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState==='visible'&&P?.sharing&&watch!=null){try{lock=await navigator.wakeLock?.request('screen')}catch{}}
+});
+</script>
+</body>
+</html>
