@@ -45,7 +45,7 @@ input{font:inherit;width:100%;padding:12px;border:2px solid #cfd8d3;border-radiu
 </head>
 <body>
 <div id="map"></div>
-<header class="top"><b>📍 OuEsTu <small style="font-size:11px;opacity:.7">v4</small></b><button id="me" data-a="prof">🙂</button></header>
+<header class="top"><b>📍 OuEsTu <small style="font-size:11px;opacity:.7">v5</small></b><button id="me" data-a="prof">🙂</button></header>
 <div id="notif"></div>
 <div id="st"></div>
 <nav class="bar" id="bar">
@@ -66,7 +66,7 @@ window.addEventListener('unhandledrejection',function(ev){var r=ev.reason;showEr
 <script type="module" onerror="showErr('Chargement impossible : réseau ou Firebase bloqué.')">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {getFirestore,getDocFromServer,doc,getDoc,setDoc,updateDoc,addDoc,deleteDoc,collection,query,where,onSnapshot,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {initializeFirestore,getDocFromServer,doc,getDoc,setDoc,updateDoc,addDoc,deleteDoc,collection,query,where,onSnapshot,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const cfg={apiKey:"AIzaSyAR5apL1xngx7uzbW95EMeajVQlSm2zU50",authDomain:"ouestu-8e736.firebaseapp.com",projectId:"ouestu-8e736",storageBucket:"ouestu-8e736.firebasestorage.app",messagingSenderId:"793783247285",appId:"1:793783247285:web:6a9d6aa162ea3c6f38f9fc"};
 
@@ -98,15 +98,15 @@ if(H.pos){
   }else toast("Lien de position invalide.");
 }else start();
 
-function status(m){const e=$('#st');e.textContent=m||'';e.style.display=m?'block':'none'}
+function status(m){const e=$('#st');e.textContent=m||'';e.style.display=m?'block':'none';e.onclick=(m&&m.includes('réessayer'))?()=>location.reload():null}
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:'timeout'}),ms))]);
 async function pickDb(app){
-  let last;
-  for(const id of [null,'default']){
-    const d=id?getFirestore(app,id):getFirestore(app);
-    try{await getDocFromServer(doc(d,'users','_test'));return d}
-    catch(e){if(e.code==='permission-denied')return d;last=e}
-  }
-  throw last;
+  const probe=async id=>{
+    const d=initializeFirestore(app,{experimentalForceLongPolling:true},id||undefined);
+    try{await withTimeout(getDocFromServer(doc(d,'users','_test')),20000);return d}
+    catch(e){if(e.code==='permission-denied')return d;throw e}
+  };
+  return Promise.any([null,'default'].map(probe)).catch(e=>{throw (e.errors&&e.errors[0])||e});
 }
 function start(){
   status("Connexion en cours…");
@@ -114,7 +114,7 @@ function start(){
   onAuthStateChanged(auth,async u=>{
     if(!u){signInAnonymously(auth).catch(e=>status("Connexion impossible : "+(e.code||e.message)));return}
     me=u.uid;
-    try{db=await pickDb(app)}catch(e){status("Base de données introuvable : "+(e.code||e.message));return}
+    try{db=await pickDb(app)}catch(e){status(e.code==="timeout"||e.code==="unavailable"?"Réseau trop lent ou instable. Touche ce message pour réessayer.":"Base de données introuvable : "+(e.code||e.message)+". Touche ce message pour réessayer.");return}
     uref=doc(db,'users',me);
     onSnapshot(uref,s=>{
       status('');
