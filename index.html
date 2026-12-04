@@ -45,7 +45,7 @@ input{font:inherit;width:100%;padding:12px;border:2px solid #cfd8d3;border-radiu
 </head>
 <body>
 <div id="map"></div>
-<header class="top"><b>📍 OuEsTu <small style="font-size:11px;opacity:.7">v5</small></b><button id="me" data-a="prof">🙂</button></header>
+<header class="top"><b>📍 OuEsTu <small style="font-size:11px;opacity:.7">v6</small></b><button id="me" data-a="prof">🙂</button></header>
 <div id="notif"></div>
 <div id="st"></div>
 <nav class="bar" id="bar">
@@ -65,7 +65,7 @@ window.addEventListener('unhandledrejection',function(ev){var r=ev.reason;showEr
 </script>
 <script type="module" onerror="showErr('Chargement impossible : réseau ou Firebase bloqué.')">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {initializeFirestore,getDocFromServer,doc,getDoc,setDoc,updateDoc,addDoc,deleteDoc,collection,query,where,onSnapshot,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const cfg={apiKey:"AIzaSyAR5apL1xngx7uzbW95EMeajVQlSm2zU50",authDomain:"ouestu-8e736.firebaseapp.com",projectId:"ouestu-8e736",storageBucket:"ouestu-8e736.firebasestorage.app",messagingSenderId:"793783247285",appId:"1:793783247285:web:6a9d6aa162ea3c6f38f9fc"};
@@ -112,7 +112,7 @@ function start(){
   status("Connexion en cours…");
   const app=initializeApp(cfg);auth=getAuth(app);
   onAuthStateChanged(auth,async u=>{
-    if(!u){signInAnonymously(auth).catch(e=>status("Connexion impossible : "+(e.code||e.message)));return}
+    if(!u){loginForm();return}
     me=u.uid;
     try{db=await pickDb(app)}catch(e){status(e.code==="timeout"||e.code==="unavailable"?"Réseau trop lent ou instable. Touche ce message pour réessayer.":"Base de données introuvable : "+(e.code||e.message)+". Touche ce message pour réessayer.");return}
     uref=doc(db,'users',me);
@@ -142,7 +142,7 @@ function ui(){
   $('#me').textContent=P.emoji;
   $('#bs').className=P.sharing?'on':'';
   $('#bs em').textContent=P.sharing?'En direct':'Partager';
-  $('#notif').innerHTML=R.map(r=>r.type==='where'
+  $('#notif').innerHTML=R.filter(r=>r.type==='where').map(r=>r.type==='where'
     ?`<div class="nt"><span>${esc(r.fromEmoji)} <b>${esc(r.fromName)}</b> te demande où tu es.</span><button class="p" data-a="yes" data-v="${r.id}">Partager</button><button data-a="no" data-v="${r.id}">Ignorer</button></div>`
     :`<div class="nt"><span>${esc(r.fromEmoji)} <b>${esc(r.fromName)}</b> veut t'ajouter.</span><button class="p" data-a="ok" data-v="${r.id}">Accepter</button><button data-a="no" data-v="${r.id}">Refuser</button></div>`).join('');
   if(cur==='fr')friendsSheet();
@@ -163,14 +163,14 @@ function profileForm(first){
   sheet(`<h2>${first?'Bienvenue sur OuEsTu 👋':'Mon profil'}</h2><p>Choisis ton prénom et ton emoji. Tes proches te verront ainsi sur la carte.</p>
   <input id="nm" maxlength="20" placeholder="Ton prénom" value="${esc(P?.name||'')}">
   <div class="em">${EM.map(e=>`<button data-a="em" data-v="${e}" class="${e===selEm?'on':''}">${e}</button>`).join('')}</div>
-  <button class="p sv" style="width:100%" data-a="save" data-v="${first?1:0}">Enregistrer</button>`,first);
+  <button class="p sv" style="width:100%" data-a="save" data-v="${first?1:0}">Enregistrer</button>${first?'':'<button style="width:100%;margin-top:8px" data-a="clear">🧹 Effacer ma dernière position</button><button style="width:100%;margin-top:8px" data-a="out">Se déconnecter</button>'}`,first);
 }
 function friendsSheet(){
   cur='fr';
   const ids=P.friends||[];
   sheet(`<h2>Mes proches</h2>`+(ids.length?ids.map(id=>{
     const f=F.find(x=>x.id===id),i=P.fr?.[id]||{};
-    const st=f?(f.lat!=null?`📍 ${ago(f.updatedAt)}`:'ne partage pas sa position'):'invitation en attente';
+    const st=f?(f.lat!=null?`📍 ${f.sharing?'en direct':'dernière position'} · ${ago(f.updatedAt)}`:'ne partage pas sa position'):'invitation en attente';
     return `<div class="row"><div class="e">${esc(f?.emoji||i.e||'🙂')}</div><div class="t"><b>${esc(f?.name||i.n||'Proche')}</b><small>${st}</small></div>
     ${f?.lat!=null?`<button class="p" data-a="go" data-v="${id}">Voir</button>`:''}
     ${f?`<button data-a="ask" data-v="${id}">❓ Où es-tu ?</button>`:''}
@@ -201,7 +201,7 @@ act.save=async(first)=>{
     status('');
   }catch(e){console.error(e);status("Enregistrement impossible : "+(e.code||e.message))}
 };
-const gen=()=>Array.from({length:6},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
+const gen=()=>Array.from({length:8},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
 async function create(name,emoji){
   for(let i=0;i<5;i++){
     const c=gen();
@@ -219,8 +219,8 @@ async function addCode(c){
     const s=await getDoc(doc(db,'codes',c));if(!s.exists())return toast("Code introuvable. Vérifie les lettres.");
     const o=s.data();if(o.uid===me)return toast("C'est ton propre code 😄");
     await updateDoc(uref,{friends:arrayUnion(o.uid),['fr.'+o.uid]:{n:o.name,e:o.emoji}});
-    await addDoc(collection(db,'requests'),{from:me,to:o.uid,type:'friend',fromName:P.name,fromEmoji:P.emoji,createdAt:Date.now()});
-    toast(`Invitation envoyée à ${o.name} ✅`);closeSheet();
+    await updateDoc(doc(db,'users',o.uid),{friends:arrayUnion(me)});
+    toast(`${o.name} est dans tes proches ✅`);closeSheet();
   }catch(e){console.error(e);toast("Impossible d'ajouter. Réessaie.")}
 }
 act.addc=()=>addCode($('#cd').value);
@@ -235,15 +235,39 @@ act.link=()=>{
 };
 act.go=id=>{const f=F.find(x=>x.id===id);if(f?.lat!=null){map.setView([f.lat,f.lng],16);closeSheet()}};
 act.ask=async id=>{
-  try{await addDoc(collection(db,'requests'),{from:me,to:id,type:'where',fromName:P.name,fromEmoji:P.emoji,createdAt:Date.now()});toast("Demande envoyée ✅")}
-  catch(e){toast("Ce proche doit d'abord accepter ton invitation.")}
+  try{await saveHere()}catch{toast("Active le GPS pour envoyer aussi ta position.")}
+  try{await addDoc(collection(db,'requests'),{from:me,to:id,type:'where',fromName:P.name,fromEmoji:P.emoji,createdAt:Date.now()});toast("Demande envoyée ✅ Ta position lui est aussi envoyée.")}
+  catch(e){toast("Impossible d'envoyer la demande.")}
 };
 act.del=id=>updateDoc(uref,{friends:arrayRemove(id)});
 act.ok=async id=>{const r=R.find(x=>x.id===id);if(!r)return;
   await updateDoc(uref,{friends:arrayUnion(r.from),['fr.'+r.from]:{n:r.fromName,e:r.fromEmoji}});await deleteDoc(doc(db,'requests',id));toast(`${r.fromName} ajouté ✅`)};
-act.yes=async id=>{await startShare();await deleteDoc(doc(db,'requests',id))};
+act.yes=async id=>{try{await saveHere();toast("Position envoyée ✅")}catch{toast("Active le GPS et autorise la localisation.");return}await deleteDoc(doc(db,'requests',id))};
 act.no=id=>deleteDoc(doc(db,'requests',id));
 act.share=()=>P.sharing?stopShare():startShare();
+
+/* ---------- Compte (numéro + mot de passe) et position unique ---------- */
+function loginForm(){
+  status('');cur='login';
+  sheet(`<h2>Bienvenue sur OuEsTu 👋</h2><p>Entre ton numéro et un mot de passe. Avec eux, tu retrouves ton compte sur n'importe quel téléphone, sans te réinscrire.</p>
+  <input id="ph" type="tel" inputmode="tel" placeholder="Ton numéro (ex : 0701020304)">
+  <input id="pw" type="password" placeholder="Mot de passe (6 caractères minimum)">
+  <button class="p sv" style="width:100%" data-a="login">Continuer</button>`,true);
+}
+act.login=async()=>{
+  const ph=$('#ph').value.replace(/\D/g,''),pw=$('#pw').value;
+  if(ph.length<8)return toast("Entre ton numéro de téléphone.");
+  if(pw.length<6)return toast("Mot de passe : 6 caractères minimum.");
+  const em=ph+'@ouestu.app';status("Connexion…");
+  try{
+    try{await signInWithEmailAndPassword(auth,em,pw)}
+    catch(e){if(['auth/invalid-credential','auth/user-not-found','auth/invalid-login-credentials'].includes(e.code))await createUserWithEmailAndPassword(auth,em,pw);else throw e}
+  }catch(e){status(e.code==='auth/email-already-in-use'?"Mot de passe incorrect pour ce numéro.":"Connexion impossible : "+(e.code||e.message))}
+};
+act.out=()=>signOut(auth).then(()=>location.reload());
+act.clear=async()=>{await updateDoc(uref,{lat:null,lng:null,sharing:false});await stopShare();toast("Dernière position effacée ✅")};
+function oneShot(){return new Promise((ok,ko)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>ok(p.coords),ko,{enableHighAccuracy:true,timeout:20000,maximumAge:10000}):ko({}))}
+async function saveHere(){const c=await oneShot();here=[c.latitude,c.longitude];await updateDoc(uref,{lat:c.latitude,lng:c.longitude,updatedAt:Date.now()});draw()}
 
 /* ---------- Partage de position en direct ---------- */
 async function startShare(){
@@ -267,7 +291,7 @@ async function stopShare(){
   if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;
   clearInterval(timer);timer=null;
   try{await lock?.release()}catch{}lock=null;
-  await updateDoc(uref,{sharing:false,lat:null,lng:null}).catch(()=>{});
+  await updateDoc(uref,{sharing:false}).catch(()=>{});
 }
 document.addEventListener('visibilitychange',async()=>{
   if(document.visibilityState==='visible'&&P?.sharing&&watch!=null){try{lock=await navigator.wakeLock?.request('screen')}catch{}}
